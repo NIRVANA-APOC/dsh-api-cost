@@ -1,13 +1,17 @@
 # Releasing `dsh-api-cost` to npm — maintainer runbook
 
-Status: **2.3.0 is live on npm**, published 2026-11-10 by
-`.github/workflows/npm-publish.yml` from the `v2.3.0` GitHub Release with SLSA
-provenance (`_npmUser: GitHub Actions`). The name had been bootstrapped earlier the
-same day as npm's `0.0.0-stage` reservation stub; §4 records how. The registry needed
-about 80 seconds to make the first real version readable after `npm publish` returned
-(`Your package is being processed and may take a few minutes to become available`),
-which is why the workflow now polls the registry for up to five minutes and skips the
-publish steps when the version is already live.
+Status: **2.4.0 is live on npm**, published 2026-12-12 by
+`.github/workflows/npm-publish.yml` with SLSA provenance
+(`_npmUser: GitHub Actions`, OIDC trusted publishing) — first from the `v2.4.0`
+GitHub Release, then, after that run failed before any upload, from a
+`workflow_dispatch` of `main` once `pnpm-workspace.yaml` exempted `@deepseek-ai/*`
+from pnpm's 24-hour release-age quarantine (the DSH 0.3.0 alphas were hours old).
+The 2.3.0 release was published the same way from the `v2.3.0` Release. The name had
+been bootstrapped earlier as npm's `0.0.0-stage` reservation stub; §4 records how.
+The registry needed about 80 seconds to make the first real version readable after
+`npm publish` returned (`Your package is being processed and may take a few minutes
+to become available`), which is why the workflow now polls the registry for up to
+five minutes and skips the publish steps when the version is already live.
 
 Two facts from the bootstrap that older runbooks miss:
 
@@ -258,13 +262,14 @@ process — no release, tag or secret required, and no network publish.
 ## 7. Verifying a publish
 
 ```sh
-npm view dsh-api-cost version                          # latest; 2.3.0 as of 2026-11-10
+npm view dsh-api-cost version                          # latest; 2.4.0 as of 2026-12-12
 npm view dsh-api-cost@X.Y.Z dist.integrity             # sha512-... integrity of the tarball
 npm view dsh-api-cost@X.Y.Z dist.tarball               # the exact tarball URL
 ```
 
-2.3.0 is live: `npm view dsh-api-cost version` answers `2.3.0`, and
-`npm view dsh-api-cost versions` lists the bootstrap stub `0.0.0-stage` plus `2.3.0`.
+2.4.0 is live: `npm view dsh-api-cost version` answers `2.4.0`, and
+`npm view dsh-api-cost versions` lists the bootstrap stub `0.0.0-stage` plus
+`2.3.0`, `2.3.1` and `2.4.0`.
 
 - **Registry processing delay**: `npm publish` can return success while printing
   `Your package is being processed and may take a few minutes to become available.`
