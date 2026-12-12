@@ -14,12 +14,13 @@ toolchain is a development-only requirement.
   same install runs without `--ignore-scripts`: `pnpm-workspace.yaml` approves the
   single dependency whose install script must run (`esbuild`), because pnpm 12
   fails an install whose build scripts were skipped.
-- A pnpm 12 install of a DeepSeek Harness prerelease published in the last 24
-  hours is refused by pnpm's default `minimumReleaseAge` supply-chain policy
-  (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). That is the policy working as
-  intended, not a broken lockfile; either wait out the window or re-run with
-  `pnpm install --config.minimum-release-age=0`. Do not commit a lockfile built
-  with the policy relaxed.
+- pnpm's `minimumReleaseAge` supply-chain policy quarantines packages published
+  in the last 24 hours (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). This repository
+  deliberately tracks DeepSeek Harness at prerelease speed, so
+  `pnpm-workspace.yaml` exempts only the `@deepseek-ai/*` scope from that window;
+  every other dependency keeps the policy. An unrelated fresh package can still
+  trip it — wait out the window rather than committing a lockfile built with
+  `--config.minimum-release-age=0`.
 - No running DSH host is needed for the Node-native `pnpm test` suite. To exercise
   the plugin inside DSH, the host must be DeepSeek Harness **0.3.0** (verified on **0.3.0-alpha.1**) with the
   `sessionProjections`, `sessionData` and `sessionQuery` capabilities

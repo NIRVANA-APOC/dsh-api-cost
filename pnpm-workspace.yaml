@@ -6,5 +6,15 @@
 # `--ignore-scripts` flag documented in docs/development.md.
 packages:
   - .
+# pnpm >= 12 reads allowBuilds; pnpm <= 11 reads onlyBuiltDependencies. Both are
+# declared so either toolchain installs without a manual approval step.
+onlyBuiltDependencies:
+  - esbuild
 allowBuilds:
   esbuild: true
+# DeepSeek Harness is tracked at prerelease speed: a release targets an alpha
+# published hours earlier, and pnpm's default 24-hour quarantine then refuses the
+# lockfile with ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION. Exempt only the DSH scope
+# so every other dependency keeps the age policy.
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/*'
