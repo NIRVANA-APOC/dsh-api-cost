@@ -897,7 +897,7 @@ interface WireHarness {
  * required DSH capabilities are stubbed, and the gate's state file is redirected
  * into a temp directory so no test can inherit another test's choice.
  */
-function wireHarness(config: PluginConfig = {}): WireHarness {
+async function wireHarness(config: PluginConfig = {}): Promise<WireHarness> {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-api-cost-tree-wire-'))
   const routes = new Map<string, (req: unknown, res: unknown) => unknown>()
   const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
@@ -949,7 +949,7 @@ function wireHarness(config: PluginConfig = {}): WireHarness {
     interval: () => () => {},
   }
   const gateConfig: GateConfig = { path: join(directory, 'gate.json'), ...(config.gate ?? {}) }
-  apply(ctx as never, { ...config, gate: gateConfig })
+  await apply(ctx as never, { ...config, gate: gateConfig })
   return {
     routes, listeners, events, sessionHeaders, directory,
     cleanup() { for (const dispose of [...disposers].reverse()) dispose(); rmSync(directory, { recursive: true, force: true }) },
@@ -997,7 +997,7 @@ test('V18 — apply() registers exactly one session/created listener, a created 
   const P = 'wire-parent'
   const C = 'wire-child'
   const G = 'wire-grand'
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   // Exactly one listener for creation, and exactly one llm/stream listener: the

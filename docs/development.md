@@ -7,13 +7,22 @@ toolchain is a development-only requirement.
 
 ## Prerequisites
 
-- Node.js **24** or newer. Development only — the published package ships prebuilt
+- Node.js **24.22.3+** (or **26.13.1+**). Development only — the published package ships prebuilt
   JavaScript, so installation never runs a compiler.
-- pnpm. CI uses Node 24 with pnpm 11.7.0 and installs with
-  `pnpm install --frozen-lockfile --ignore-scripts`.
+- pnpm. CI uses Node 24.22.3 with pnpm 11.7.0 and installs with
+  `pnpm install --frozen-lockfile --ignore-scripts`. On pnpm 12 and later, the
+  same install runs without `--ignore-scripts`: `pnpm-workspace.yaml` approves the
+  single dependency whose install script must run (`esbuild`), because pnpm 12
+  fails an install whose build scripts were skipped.
+- A pnpm 12 install of a DeepSeek Harness prerelease published in the last 24
+  hours is refused by pnpm's default `minimumReleaseAge` supply-chain policy
+  (`ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION`). That is the policy working as
+  intended, not a broken lockfile; either wait out the window or re-run with
+  `pnpm install --config.minimum-release-age=0`. Do not commit a lockfile built
+  with the policy relaxed.
 - No running DSH host is needed for the Node-native `pnpm test` suite. To exercise
-  the plugin inside DSH, the host must be DeepSeek Harness **0.2.0-rc.2 or newer** (verified on **0.2.2-rc.2**) with the
-  `sessionProjections`, `sessionProjectionCache` and `sessionQuery` capabilities
+  the plugin inside DSH, the host must be DeepSeek Harness **0.3.0** (verified on **0.3.0-alpha.1**) with the
+  `sessionProjections`, `sessionData` and `sessionQuery` capabilities
   mounted (the shipped `web` and `desktop` profiles have them).
 
 ## Commands

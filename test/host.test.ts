@@ -130,6 +130,12 @@ interface DefinitionLike {
   wire?: { viewSchema: { parse(value: unknown): unknown }, view(state: unknown): unknown }
 }
 type ChangeListener = (session: { id: string }, key: string, value: unknown, seq: number) => void
+/** The 0.3.0 registration result: a retained reader with an enforced release. */
+interface FakeProjectionHandle {
+  stateOf(session: FakeSession): unknown
+  readerFor(session: FakeSession): () => unknown
+  dispose(): Promise<void>
+}
 interface Cell {
   state: unknown
   view: unknown
@@ -150,6 +156,8 @@ function createRegistry(sessions: Map<string, FakeSession>) {
   const listeners = new Set<ChangeListener>()
   /** One lazily materialized cell per (session, key), advanced event by event. */
   const cells = new Map<string, Map<string, Cell>>()
+  /** Sessions whose `apiCost` unit the composition reports as stopped. */
+  const stops = new Map<string, unknown>()
 
   const cellFor = (definition: DefinitionLike, session: FakeSession): Cell => {
     let byKey = cells.get(session.header.id)
@@ -181,9 +189,18 @@ function createRegistry(sessions: Map<string, FakeSession>) {
 
   return {
     definitions,
-    register(definition: DefinitionLike): () => void {
+    /**
+     * DSH 0.3.0 registration resolves to a retained handle. The real registry
+     * installs the unit on the caller's fiber and releases it there, so the
+     * plugin owns no effect for it; this double mirrors that shape.
+     */
+    register(definition: DefinitionLike): Promise<FakeProjectionHandle> {
       definitions.set(definition.key, definition)
-      return () => { definitions.delete(definition.key) }
+      return Promise.resolve({
+        stateOf: (session: FakeSession) => cellFor(definition, session).state,
+        readerFor: (session: FakeSession) => () => cellFor(definition, session).state,
+        dispose: async () => { definitions.delete(definition.key) },
+      })
     },
     onChanged(listener: ChangeListener): () => void {
       listeners.add(listener)
@@ -194,16 +211,26 @@ function createRegistry(sessions: Map<string, FakeSession>) {
       const definition = definitions.get(key)
       return definition === undefined ? undefined : cellFor(definition, session).state
     },
-    /** One consistent, schema-validated client cut. */
-    snapshot(session: FakeSession): { asOfSeq: number, values: Record<string, unknown> } {
+    /**
+     * One consistent, schema-validated client cut, including the 0.3.0 `meta`
+     * and `error` fields a stopped unit reports at its last accepted event.
+     */
+    snapshot(session: FakeSession): { asOfSeq: number, values: Record<string, unknown>, meta: Record<string, { seq: number, stateVersion: number, registered: boolean, error: boolean }>, error?: unknown } {
       const values: Record<string, unknown> = {}
       for (const [key, definition] of definitions) {
         if (definition.wire === undefined) continue
         values[key] = definition.wire.viewSchema.parse(cellView(definition, cellFor(definition, session)))
       }
       const last = session.events[session.events.length - 1]
-      return { asOfSeq: last === undefined ? -1 : last.seq, values }
+      const asOfSeq = last === undefined ? -1 : last.seq
+      const stopped = stops.has(session.header.id)
+      const meta: Record<string, { seq: number, stateVersion: number, registered: boolean, error: boolean }> = {}
+      for (const [key, definition] of definitions) meta[key] = { seq: asOfSeq, stateVersion: definition.stateVersion, registered: true, error: stopped }
+      const error = stops.get(session.header.id)
+      return { asOfSeq, values, meta, ...(stopped ? { error } : {}) }
     },
+    /** Report the `apiCost` unit as stopped for one session, as a throwing fold would. */
+    stop(sessionId: string, error: unknown = new Error('fold exploded')): void { stops.set(sessionId, error) },
     /** Commit one event, then publish every unit whose raw view changed against the previous drive result. */
     append(session: FakeSession, event: FakeEvent): void {
       const before = new Map<string, unknown>()
@@ -347,7 +374,7 @@ interface HarnessOptions {
   team?: TeamGeneration
 }
 
-function harness(options: HarnessOptions = {}) {
+async function harness(options: HarnessOptions = {}) {
   const sessions = new Map<string, FakeSession>()
   const observeCalls: string[] = []
   const disposedObservations: string[] = []
@@ -478,11 +505,11 @@ function harness(options: HarnessOptions = {}) {
       for (let index = effectDisposers.length - 1; index >= 0; index -= 1) (effectDisposers[index] as () => void)()
     },
   }
-  apply(ctx, options.config ?? { gate: { persist: false } })
+  await apply(ctx, options.config ?? { gate: { persist: false } })
   return h
 }
 
-type Harness = ReturnType<typeof harness>
+type Harness = Awaited<ReturnType<typeof harness>>
 
 interface Sent {
   res: FakeResponse
@@ -593,20 +620,21 @@ function ledgerFor(calls: number, at: number = PEAK): LedgerView {
 test('the host half exports the Cordis entry contract and registers one tool and one command', async () => {
   assert.equal(name, PACKAGE_NAME)
   assert.equal(typeof apply, 'function')
-  const h = harness()
+  const h = await harness()
   assert.deepEqual([...h.routes.keys()].sort(), [VIEW, PRICING, GATE].sort(), 'apply must register exactly the view, pricing and gate routes')
   assert.equal(h.tools.length, 1, 'apply must register the session_cost tool through ctx.inject([\'tools\'])')
   assert.equal(h.tools[0].name, 'session_cost')
   assert.equal(h.commands.length, 1, 'apply must register the /cost command through ctx.inject([\'commands\'])')
   assert.equal(h.commands[0].name, 'cost')
-  // Six from the fold, the invalidation feed and the three cost routes; three more
-  // from the off-peak gate: its own lifetime, the gate route it publishes and the
-  // session/created listener that keeps its parent links current.
-  assert.equal(h.effectDisposers.length, 9, 'apply must register every lifecycle it creates as a ctx.effect disposer')
+  // The projection registration is owned by the registry on this plugin's fiber,
+  // so the plugin's own effects are: the query lifetime and invalidation feed, the
+  // three cost routes with their HTTP lifetime, and the off-peak gate's lifetime,
+  // its route and the session/created listener that keeps parent links current.
+  assert.equal(h.effectDisposers.length, 8, 'apply must register every lifecycle it creates as a ctx.effect disposer')
 })
 
 test('a settled call is priced at the instant its event recorded, peak and off-peak separately', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('s-price', {
     events: [
       messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE),
@@ -636,7 +664,7 @@ test('a settled call is priced at the instant its event recorded, peak and off-p
 })
 
 test('a usage chunk in the durable stream is the fallback when the event carries no usage', async () => {
-  const h = harness()
+  const h = await harness()
   const second = { inputTokens: 1000, outputTokens: 2000, cacheReadTokens: 0, totalTokens: 3000 }
   h.addSession('s-stream', {
     events: [
@@ -664,7 +692,7 @@ test('a usage chunk in the durable stream is the fallback when the event carries
 })
 
 test('a call with no usage at all is reported as missing-usage and never billed', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('s-missing', {
     events: [messageEvent(0, PEAK, 'deepseek-flash', undefined, [{ type: 'chunk', chunk: { type: 'text-delta' } }])],
   })
@@ -689,7 +717,7 @@ test('a call with no usage at all is reported as missing-usage and never billed'
 })
 
 test('an unknown model is flagged and priced at zero instead of guessing', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('s-unknown', { events: [messageEvent(0, PEAK, 'gpt-5-nope', REAL_USAGE)] })
   const body = (await request(h, VIEW, 'session=s-unknown&detail=full')).body
   assert.equal(body.total.calls, 1)
@@ -705,7 +733,7 @@ test('an unknown model is flagged and priced at zero instead of guessing', async
 })
 
 test('an invalid usage report is flagged and never leaks NaN into the ledger', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('s-invalid', {
     events: [
       messageEvent(0, PEAK, 'deepseek-flash', { inputTokens: Number.NaN, outputTokens: -5, cacheReadTokens: 3.5 }),
@@ -747,7 +775,7 @@ test('fork-inherited events are never billed, and an inherited header never attr
   )
   assert.equal(definition.apply(init, cast(headerEvent(2, PEAK, 'deepseek-v4-pro'))), init)
 
-  const h = harness()
+  const h = await harness()
   h.addSession('s-fork', {
     inheritedEventCount: 2,
     events: [
@@ -777,7 +805,7 @@ test('fork-inherited events are never billed, and an inherited header never attr
  * ------------------------------------------------------------------ */
 
 test('a 71-child subagent tree is summed in full: own + others === total and sessionCount === 72', async () => {
-  const h = harness()
+  const h = await harness()
   const CHILDREN = 71
   h.addSession('tree-root', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   for (let index = 0; index < CHILDREN; index += 1) {
@@ -816,8 +844,8 @@ test('a 71-child subagent tree is summed in full: own + others === total and ses
  * ------------------------------------------------------------------ */
 
 /** Lead + two teammates, one of which owns a delegated child session. */
-function teamHarness(): Harness {
-  const h = harness()
+async function teamHarness(): Promise<Harness> {
+  const h = await harness()
   h.addSession('team-lead', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('team-mate-a', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE), messageEvent(1, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('team-mate-b', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
@@ -833,7 +861,7 @@ function teamHarness(): Harness {
 }
 
 test('a verified Team reports total/own/others with per-member attribution and no double counting', async () => {
-  const h = teamHarness()
+  const h = await teamHarness()
   const { status, body } = await request(h, VIEW, 'session=team-mate-a&scope=team&detail=full')
   assert.equal(status, 200)
   assertValidView(body, 'the verified Team view')
@@ -865,7 +893,7 @@ test('a verified Team reports total/own/others with per-member attribution and n
 })
 
 test('a teammate own share is the teammate itself, not the Lead', async () => {
-  const h = teamHarness()
+  const h = await teamHarness()
   const team = (await request(h, VIEW, 'session=team-mate-a&scope=team')).body
   const self = (await request(h, VIEW, 'session=team-mate-a&scope=self')).body
   assert.equal(team.scope, 'team')
@@ -887,7 +915,7 @@ test('a teammate own share is the teammate itself, not the Lead', async () => {
 })
 
 test('scope=team refuses an unverified Team instead of pretending to succeed', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('lonely-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('lonely-child', { parentSession: 'lonely-1', origin: 'subagent', events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.append('lonely-1', catalogEvent(1, 'lonely-child'))
@@ -909,8 +937,8 @@ test('scope=team refuses an unverified Team instead of pretending to succeed', a
  * `tryMembership`. The composition is identified by live agents plus a
  * `subagents.rootOf` lookup — exactly what a running GUI session has.
  */
-function subagentTreeHarness(): Harness {
-  const h = harness({ team: 'subagent-tree' })
+async function subagentTreeHarness(): Promise<Harness> {
+  const h = await harness({ team: 'subagent-tree' })
   h.addSession('tree-lead', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('tree-mate-a', { parentSession: 'tree-lead', origin: 'subagent', events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE), messageEvent(1, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('tree-mate-b', { parentSession: 'tree-lead', origin: 'subagent', events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
@@ -929,7 +957,7 @@ function subagentTreeHarness(): Harness {
 }
 
 test('a DSH 0.2.2 subagent-tree Team resolves for a live session instead of answering 503', async () => {
-  const h = subagentTreeHarness()
+  const h = await subagentTreeHarness()
   // The panel always reads `auto`; a live agent used to hit the removed
   // `agentTeams.tryMembership` here and surface as HTTP 503 SESSION_UNAVAILABLE.
   const live = await request(h, VIEW, 'session=tree-mate-a&detail=full')
@@ -972,7 +1000,7 @@ test('a DSH 0.2.2 subagent-tree Team resolves for a live session instead of answ
 })
 
 test('a DSH 0.2.2 root without a cataloged child keeps the tree scope and still refuses scope=team', async () => {
-  const h = harness({ team: 'subagent-tree' })
+  const h = await harness({ team: 'subagent-tree' })
   h.addSession('tree-lonely', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.agents.set('tree-lonely', { id: 'tree-lonely' })
 
@@ -986,7 +1014,7 @@ test('a DSH 0.2.2 root without a cataloged child keeps the tree scope and still 
 })
 
 test('a DSH 0.2.2 delegation tree outside Team mode is not relabelled as a Team', async () => {
-  const h = harness({ team: 'subagent-tree' })
+  const h = await harness({ team: 'subagent-tree' })
   h.addSession('plain-lead', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('plain-child', { parentSession: 'plain-lead', origin: 'subagent', events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.append('plain-lead', catalogEvent(1, 'plain-child'))
@@ -1026,7 +1054,7 @@ test('a throwing root lookup degrades to the session tree instead of failing the
  * ------------------------------------------------------------------ */
 
 test('concurrent identical requests share one read and one caller abort cannot affect the other', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('c-solo', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.holdReads()
 
@@ -1086,7 +1114,7 @@ test('the query layer deduplicates a flight, shares one result reference and hon
  * ------------------------------------------------------------------ */
 
 test('the cache serves repeats, is invalidated by the three cost keys, and ignores unrelated changes', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('cache-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   const first = await request(h, VIEW, 'session=cache-1&scope=self')
   assert.equal(first.status, 200)
@@ -1126,7 +1154,7 @@ test('the cache serves repeats, is invalidated by the three cost keys, and ignor
 })
 
 test('a change to a delegated session invalidates the cached tree view that depended on it', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('dep-root', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.addSession('dep-child', { parentSession: 'dep-root', origin: 'subagent', events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   h.append('dep-root', catalogEvent(1, 'dep-child'))
@@ -1203,7 +1231,7 @@ test('a view invalidated while it is still in flight is not published to the cac
  * ------------------------------------------------------------------ */
 
 test('GET /view answers 200 with an ETag and 304 on a matching If-None-Match', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('http-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   const first = await request(h, VIEW, 'session=http-1')
   assert.equal(first.status, 200)
@@ -1229,7 +1257,7 @@ test('GET /view answers 200 with an ETag and 304 on a matching If-None-Match', a
 })
 
 test('the view route rejects non-GET, cross-site, unknown parameters, bad scope/detail and a missing session', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('http-2', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
 
   const post = await request(h, VIEW, 'session=http-2', { method: 'POST' })
@@ -1273,7 +1301,7 @@ test('the view route rejects non-GET, cross-site, unknown parameters, bad scope/
 })
 
 test('an unknown session answers 404 and any other failure answers 503 without echoing internals', async () => {
-  const h = harness()
+  const h = await harness()
   const missing = await request(h, VIEW, 'session=ghost-session')
   assert.equal(missing.status, 404, 'a session the query engine cannot find must answer 404')
   assert.deepEqual(missing.body, { ok: false, code: 'SESSION_NOT_FOUND', message: 'Session not found.' })
@@ -1295,12 +1323,23 @@ test('an unknown session answers 404 and any other failure answers 503 without e
   assert.equal(failed.status, 503)
   assert.equal(failed.body.ok, false)
   assert.equal(failed.body.code, 'SESSION_UNAVAILABLE')
+
+  // DSH 0.3.0 stops a unit whose `apply` threw and keeps serving the prefix it
+  // accepted. A frozen ledger is not the session's spend, so it is refused
+  // rather than reported as a total, and the observation is still released.
+  h.addSession('stopped-session', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
+  h.registry.stop('stopped-session')
+  const before = h.disposedObservations.length
+  const stopped = await request(h, VIEW, 'session=stopped-session')
+  assert.equal(stopped.status, 503, 'a stopped projection must not serve a frozen total as current')
+  assert.deepEqual(stopped.body, { ok: false, code: 'PROJECTION_STOPPED', message: "The cost projection stopped before this session's latest event." })
+  assert.equal(h.disposedObservations.length, before + 1, 'the refused read must still release its observation')
   assertNoPathLeak(failed.body, 'failed read')
   assert.equal(failed.body.message, 'Cost estimate is currently unavailable.')
 })
 
 test('GET /pricing returns the pricing view of the mounted engine', async () => {
-  const h = harness()
+  const h = await harness()
   const { status, body } = await request(h, PRICING)
   assert.equal(status, 200)
   assert.ok(validPricingView(body), 'the pricing payload must satisfy the client wire validator')
@@ -1320,7 +1359,7 @@ test('GET /pricing returns the pricing view of the mounted engine', async () => 
  * ------------------------------------------------------------------ */
 
 test('the session_cost tool and the /cost command report the same scope and figures as HTTP', async () => {
-  const h = teamHarness()
+  const h = await teamHarness()
   const http = await request(h, VIEW, 'session=team-mate-a&detail=full')
   assert.equal(http.status, 200)
   const signal = new AbortController().signal
@@ -1351,7 +1390,7 @@ test('the session_cost tool and the /cost command report the same scope and figu
 })
 
 test('the /cost command returns an error result for bad input and forwards its cancellation signal', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('cmd-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   const signal = new AbortController().signal
 
@@ -1381,7 +1420,7 @@ test('the /cost command returns an error result for bad input and forwards its c
 })
 
 test('the plugin survives a composition without tools or commands', async () => {
-  const h = harness({ without: ['tools', 'commands'] })
+  const h = await harness({ without: ['tools', 'commands'] })
   h.addSession('bare-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   assert.equal(h.tools.length, 0)
   assert.equal(h.commands.length, 0)
@@ -1391,7 +1430,7 @@ test('the plugin survives a composition without tools or commands', async () => 
 })
 
 test('a composition without the checkpoint cache still activates: cold recovery belongs to the query service', async () => {
-  const h = harness({ without: ['sessionProjectionCache'] })
+  const h = await harness({ without: ['sessionProjectionCache'] })
   h.addSession('no-cache-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   const { status, body } = await request(h, VIEW, 'session=no-cache-1')
   assert.equal(status, 200, 'the plugin must not require a service it never reads')
@@ -1399,7 +1438,7 @@ test('a composition without the checkpoint cache still activates: cold recovery 
 })
 
 test('a composition without a webserver still meters through the tool and command seats', async () => {
-  const h = harness({ without: ['webServer'] })
+  const h = await harness({ without: ['webServer'] })
   h.addSession('no-http-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   assert.equal(h.routes.size, 0, 'no route is registered without a webserver')
   assert.equal(h.tools.length, 1, 'the tool is still registered')
@@ -1414,11 +1453,11 @@ test('a composition without a webserver still meters through the tool and comman
  * ------------------------------------------------------------------ */
 
 test('every effect disposer is usable; disposal removes the routes, aborts in-flight work and answers 503', async () => {
-  const h = harness()
+  const h = await harness()
   h.addSession('life-1', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   const healthy = await request(h, VIEW, 'session=life-1')
   assert.equal(healthy.status, 200)
-  assert.equal(h.effectDisposers.length, 9, 'apply must expose a disposer per effect it registered')
+  assert.equal(h.effectDisposers.length, 8, 'apply must expose a disposer per effect it registered')
 
   const viewHandler = h.routes.get(VIEW)
   assert.ok(viewHandler !== undefined, 'the view route must be registered before disposal')
@@ -1531,7 +1570,7 @@ test('fully malformed events never throw and never corrupt later billing', async
   assert.equal(view.totals.unpricedCalls, view.totals.attempts, 'every one of these settlements is unpriced')
 
   // The same barrage through the live composition must not disturb later billing.
-  const h = harness()
+  const h = await harness()
   h.addSession('mal-1', { events: [] })
   for (const event of malformed) h.append('mal-1', event)
   h.append('mal-1', messageEvent(100, PEAK, 'deepseek-flash', REAL_USAGE))
@@ -1588,7 +1627,7 @@ test('the apiCost projection satisfies the DSH projection contract', () => {
  * ------------------------------------------------------------------ */
 
 test('money accumulates exactly as decimal strings, without floating-point drift', async () => {
-  const h = harness()
+  const h = await harness()
   const events: FakeEvent[] = []
   for (let index = 0; index < 7; index += 1) {
     // V4 Pro at peak, cache hit: CNY 0.3 and USD 0.044 per million tokens.
@@ -1620,7 +1659,7 @@ test('money accumulates exactly as decimal strings, without floating-point drift
  * ------------------------------------------------------------------ */
 
 test('a traversal past the 400-session budget is reported as truncated, never silently dropped', async () => {
-  const h = harness()
+  const h = await harness()
   const WIDE = 420
   h.addSession('wide-root', { events: [messageEvent(0, PEAK, 'deepseek-flash', REAL_USAGE)] })
   for (let index = 0; index < WIDE; index += 1) {

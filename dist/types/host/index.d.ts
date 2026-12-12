@@ -13,4 +13,4 @@ export declare const name: "dsh-api-cost";
 export declare const inject: string[];
 export declare const configSchema: z.ZodType<PluginConfig>;
 export declare function describe(view: CostView): string;
-export declare function apply(ctx: Context, rawConfig?: PluginConfig): void;
+export declare function apply(ctx: Context, rawConfig?: PluginConfig): Promise<void>;

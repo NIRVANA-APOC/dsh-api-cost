@@ -944,7 +944,7 @@ test('A17b — the durable file stores explicit choices only; a restart rebuilds
 })
 
 test('A18 — the gate read is per-session: a missing session is a 400, each session has its own ETag, and a POST flips only its named session', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   // No session at all: the old process-global read is gone.
@@ -1410,7 +1410,7 @@ test('A25 — the live parentOf fallback resolves a tree, observeSession overrid
 })
 
 test('A26 — apply() registers exactly one session/created listener, and an event makes the tree resolve', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   const created = h.listeners.get('session/created')
@@ -1507,7 +1507,7 @@ interface WireHarness {
  * required DSH capabilities are stubbed, and the gate's state file is redirected
  * into a temp directory so no test can inherit another test's choice.
  */
-function wireHarness(config: PluginConfig = {}): WireHarness {
+async function wireHarness(config: PluginConfig = {}): Promise<WireHarness> {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-api-cost-wire-'))
   const routes = new Map<string, (req: unknown, res: unknown) => unknown>()
   const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
@@ -1551,7 +1551,7 @@ function wireHarness(config: PluginConfig = {}): WireHarness {
     interval: () => () => {},
   }
   const gateConfig: GateConfig = { path: join(directory, 'gate.json'), ...(config.gate ?? {}) }
-  apply(ctx as never, { ...config, gate: gateConfig })
+  await apply(ctx as never, { ...config, gate: gateConfig })
   return {
     routes, listeners, events, directory,
     cleanup() { for (const dispose of [...disposers].reverse()) dispose(); rmSync(directory, { recursive: true, force: true }) },
@@ -1598,7 +1598,7 @@ function assertNoPathLeak(response: WireResponse, label: string): void {
 const JSON_HEADERS = { 'content-type': 'application/json' }
 
 test('B1 — GET with a session returns 200 with a per-session ETag, and a matching If-None-Match returns 304 with no body', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   const first = await send(h, { query: gateQuery(S) })
@@ -1626,7 +1626,7 @@ test('B1 — GET with a session returns 200 with a per-session ETag, and a match
 })
 
 test('B2 — POST {"session":…,"enabled":true} flips that view and answers with a valid GateView', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   const before = (await send(h, { query: gateQuery(S) })).json() as GateView
@@ -1653,7 +1653,7 @@ test('B2 — POST {"session":…,"enabled":true} flips that view and answers wit
 })
 
 test('B3 — every rejection rule produces its exact status, in the documented order', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   // Cross-site first: a foreign page must never flip the switch, and it must
@@ -1713,7 +1713,7 @@ test('B3 — every rejection rule produces its exact status, in the documented o
 })
 
 test('B4 — a same-origin POST succeeds and a mismatching Origin is refused', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
   const host = '127.0.0.1:19387'
 
@@ -1740,7 +1740,7 @@ test('B4 — a same-origin POST succeeds and a mismatching Origin is refused', a
 })
 
 test('B5 — no gate response body contains a filesystem path', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
   const responses: Array<[string, WireResponse]> = [
     ['GET 200', await send(h, { query: gateQuery(S) })],
@@ -1773,7 +1773,7 @@ test('E2 — apply() registers the llm/stream listener, the one session/created 
   // `models: 'priced'` makes the listener's bypass branch tier-independent, so
   // this test cannot flake on a suite that happens to run inside a peak window.
   const E2_SESSION = 'session-e2'
-  const h = wireHarness({ gate: { enabled: true, models: 'priced' } })
+  const h = await wireHarness({ gate: { enabled: true, models: 'priced' } })
   t.after(() => { h.cleanup() })
   assert.deepEqual([...h.routes.keys()].sort(), [`${API_PREFIX}/gate`, `${API_PREFIX}/pricing`, `${API_PREFIX}/view`].sort())
   // The host half's whole event surface: one model-call interception point plus
@@ -1823,7 +1823,7 @@ test('E2 — apply() registers the llm/stream listener, the one session/created 
 })
 
 test('E3 — the read rule is not relaxed: /view and /pricing stay GET-only, and the gate read is not cross-site readable', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   // §5 is explicit that the gate must not turn the read surface into a mutation

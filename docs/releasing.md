@@ -60,7 +60,7 @@ One job on `ubuntu-latest`, `timeout-minutes: 30`:
 | --- | --- |
 | `actions/checkout@v4` (`fetch-depth: 0`) | Full history for the release-tag check. |
 | `pnpm/action-setup@v4` (`version: 11.7.0`) | Same pnpm as `test.yml`. |
-| `actions/setup-node@v4` (`node-version: 24`, `registry-url: https://registry.npmjs.org`) | Node 24; npm configured against the public registry. No `cache:` key: a release build stays cache-free. |
+| `actions/setup-node@v4` (`node-version: 24.22.3`, `registry-url: https://registry.npmjs.org`) | Node 24.22.3, the floor DSH 0.3.0 declares; npm configured against the public registry. No `cache:` key: a release build stays cache-free. |
 | `pnpm install --frozen-lockfile --ignore-scripts` | Reproducible install; no install scripts run. |
 | `pnpm typecheck`, `pnpm test`, `pnpm bench` | The same gates as CI. `pnpm test` rebuilds `dist/`. |
 | `git diff --exit-code -- dist` | `dist/` is committed and deterministic; a publish never ships a stale bundle. |

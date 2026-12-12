@@ -905,7 +905,7 @@ interface WireHarness {
  * uses. The gate's state file is redirected into a temp directory so no test can
  * inherit another test's flags.
  */
-function wireHarness(config: PluginConfig = {}): WireHarness {
+async function wireHarness(config: PluginConfig = {}): Promise<WireHarness> {
   const directory = mkdtempSync(join(tmpdir(), 'dsh-api-cost-sessions-wire-'))
   const routes = new Map<string, (req: unknown, res: unknown) => unknown>()
   const listeners = new Map<string, Array<(...args: unknown[]) => unknown>>()
@@ -947,7 +947,7 @@ function wireHarness(config: PluginConfig = {}): WireHarness {
     interval: () => () => {},
   }
   const gateConfig: GateConfig = { path: join(directory, 'gate.json'), ...(config.gate ?? {}) }
-  apply(ctx as never, { ...config, gate: gateConfig })
+  await apply(ctx as never, { ...config, gate: gateConfig })
   return {
     routes, listeners, directory,
     cleanup() { for (const dispose of [...disposers].reverse()) dispose(); rmSync(directory, { recursive: true, force: true }) },
@@ -992,7 +992,7 @@ function assertNoPathLeak(response: WireResponse, label: string): void {
 }
 
 test('V6a — GET requires a valid session, returns that session’s view, and per-session ETags never collide', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   const missing = await send(h)
@@ -1039,7 +1039,7 @@ test('V6a — GET requires a valid session, returns that session’s view, and p
 })
 
 test('V6b — POST flips only the named session; missing, malformed and extra-key bodies are 400 and change nothing', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
 
   const state = async (sessionId: string): Promise<GateView> => {
@@ -1133,7 +1133,7 @@ test('V6b — POST flips only the named session; missing, malformed and extra-ke
 })
 
 test('V6c — cross-site, content-type and origin guards are unchanged for session-addressed gate requests', async (t) => {
-  const h = wireHarness()
+  const h = await wireHarness()
   t.after(() => { h.cleanup() })
   const host = '127.0.0.1:19387'
 

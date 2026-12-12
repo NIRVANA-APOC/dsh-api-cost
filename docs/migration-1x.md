@@ -1,6 +1,6 @@
 # Migrating from 1.x
 
-Every breaking change between the 1.x line and the current 2.3 line, grouped by
+Every breaking change between the 1.x line and the current 2.4 line, grouped by
 release boundary, so an upgrade is a checklist instead of guesswork. The gate's
 current contract is in [off-peak-gate.md](./off-peak-gate.md) (with the 2.1.0 and
 2.2.0 contracts kept as appendices); the current keys are in
@@ -40,6 +40,33 @@ to schemaVersion 4: it adds `source` (`self` / `inherited` / `default`) and
 share, and `otherHolding` now means parked requests outside this subtree. The state
 file is still version 2 and holds only manual per-session choices; parent links are
 reconstructed from live sessions.
+
+## 2.3 → 2.4
+
+2.4 is the DeepSeek Harness **0.3.0** release. No route, `GateView`, state-file or
+configuration key changes: the pill, the panel, `/cost`, `session_cost` and the
+three `GET` routes behave exactly as they did on 2.3.
+
+| 2.3 | 2.4 |
+| --- | --- |
+| Peer range `@deepseek-ai/dsh >=0.2.0-rc.2 <0.3.0-0` | `engines.dsh: "^0.3.0-alpha.1"` — DSH 0.2.x no longer loads the plugin |
+| `@deepseek-ai/dsh-*` dev dependencies at `0.2.0-rc.2` | `0.3.0-alpha.1`, Cordis `4.2.0-alpha.4`, `@types/react` 19.3 |
+| `@deepseek-ai/dsh-experimental-agent-team` | `@deepseek-ai/dsh-agent-team` (the Agent Teams service moved out of experimental) |
+| `sessionProjections.register()` returned a disposer | It returns `Promise<ProjectionHandle>`, so the host `apply()` is asynchronous and awaits registration |
+| `sessionProjectionCache` named as a required capability | `sessionData` — the 0.3.0 projection registry folds through it and does not activate without a provider |
+
+What this means at runtime on 0.3.0:
+
+- A projection unit the Harness **stopped** (its `apply` threw) keeps serving the
+  prefix it accepted. This plugin refuses that prefix with `503
+  PROJECTION_STOPPED` rather than reporting a frozen total as current spend.
+- Team scope is unchanged in behaviour: the 0.3.0 `agentTeam` projection carries
+  the saved selection and task board, so a Team is still verified from the live
+  subagent root plus its catalogued children. Historical 0.2.0 roster records
+  remain readable if a session still carries one.
+- Client plugins run on React 19 in 0.3.0; the shipped `dist/client.js` is built
+  against the 19.3 types and still requires only `react`, `react-dom` and
+  `react-dom/client` from the browser module table.
 
 ## See also
 

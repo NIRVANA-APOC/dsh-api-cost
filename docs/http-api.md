@@ -69,7 +69,7 @@ A malformed session id or an extra key changes nothing.
 | `404` | An unknown session. |
 | `403` | A cross-site fetch; a gate request whose `sec-fetch-site` is outside `same-origin`/`none`; a gate `POST` whose `Origin` does not match the request's `Host`. |
 | `415` | A gate `POST` whose body is not `application/json`. |
-| `503` | A read that outlives its 8-second budget, is cancelled, or fails transiently (`SESSION_UNAVAILABLE`, `QUERY_CANCELLED`). |
+| `503` | A read that outlives its 8-second budget, is cancelled, or fails transiently (`SESSION_UNAVAILABLE`, `QUERY_CANCELLED`). A projection the Harness stopped folding (`PROJECTION_STOPPED`) and a projection the composition does not register (`PROJECTION_UNAVAILABLE`) are refused the same way: a unit stopped by a thrown fold keeps serving the prefix it accepted, and that prefix is not this session's spend. |
 | `422` | A session log that cannot be replayed because its stored data is corrupt (`SESSION_UNREADABLE`). |
 
 Error bodies are JSON objects with `ok: false`, a `code` and a `message`; no

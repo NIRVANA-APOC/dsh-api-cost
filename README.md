@@ -34,7 +34,7 @@
 
 ## 安装
 
-需要 DeepSeek Harness **0.2.0-rc.2+**（已在 **0.2.2-rc.2** 上验证），且装配了 `sessionProjections`、`sessionProjectionCache`、`sessionQuery` 三项能力（自带的 `web` 与 `desktop` profile 都有）。仓库自带预构建的 `dist/`，**安装不需要编译器**；Node.js 24 只在开发时需要。
+需要 DeepSeek Harness **0.3.0**（插件在 `engines.dsh` 中声明 `^0.3.0-alpha.1`，已在 **0.3.0-alpha.1** 上验证），且装配了 `sessionProjections`、`sessionData`、`sessionQuery` 三项能力（自带的 `web` 与 `desktop` profile 都有）。仓库自带预构建的 `dist/`，**安装不需要编译器**；Node.js 只在开发时需要（`^24.22.3` 或 `>=26.13.1`，与 DSH 一致）。
 
 ```sh
 # Web / CLI profile —— 从 GitHub 仓库安装（现在就能用）

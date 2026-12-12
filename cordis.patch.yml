@@ -1,12 +1,13 @@
-# dsh-api-cost 2.3 — DeepSeek cost estimation with peak / off-peak rates.
+# dsh-api-cost 2.4 — DeepSeek cost estimation with peak / off-peak rates.
+# Requires DeepSeek Harness 0.3.0 (engines.dsh ^0.3.0-alpha.1).
 #
 # One Host row. It registers the pure `apiCost` session projection (the Harness
 # owns event drive, watermarks and durable checkpoints), serves the three
 # routes the bundled Client widget reads and writes, registers the `session_cost`
 # tool and the `/cost` command, and installs the off-peak gate on the
 # `llm/stream` waterfall (one switch per conversation tree: a session and the
-# sessions it delegates to; unrelated conversations are independent). Required capabilities: sessionProjections and
-# sessionQuery; webServer, tools, commands and llm are used when present.
+# sessions it delegates to; unrelated conversations are independent). Required capabilities: sessionProjections,
+# sessionData (the registry folds through it) and sessionQuery; webServer, tools, commands and llm are used when present.
 #
 # Install with plugin_manager install_bundle (or `dsh plugin --profile web add dsh-api-cost`).
 #

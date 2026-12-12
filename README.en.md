@@ -32,7 +32,7 @@
 
 ## Install
 
-Requires DeepSeek Harness **0.2.0-rc.2+** (verified on **0.2.2-rc.2**) with the `sessionProjections`, `sessionProjectionCache` and `sessionQuery` capabilities mounted (the shipped `web` and `desktop` profiles have them). The repository ships a prebuilt `dist/` — **installation never runs a compiler**; Node.js 24 is needed only for development.
+Requires DeepSeek Harness **0.3.0** (the manifest declares `engines.dsh` `^0.3.0-alpha.1`; verified on **0.3.0-alpha.1**) with the `sessionProjections`, `sessionData` and `sessionQuery` capabilities mounted (the shipped `web` and `desktop` profiles have them). The repository ships a prebuilt `dist/` — **installation never runs a compiler**; Node.js is needed only for development (`^24.22.3` or `>=26.13.1`, matching DSH).
 
 ```sh
 # Web / CLI profile — install from the GitHub repository (works today)

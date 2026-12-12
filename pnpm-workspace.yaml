@@ -1,0 +1,10 @@
+# Single-package workspace: this file is the pnpm >= 12 home for install policy.
+#
+# esbuild is the one dependency whose install script must run; approving it here
+# keeps `pnpm install` non-interactive instead of failing with
+# ERR_PNPM_IGNORED_BUILDS. Older pnpm releases ignore this key and rely on the
+# `--ignore-scripts` flag documented in docs/development.md.
+packages:
+  - .
+allowBuilds:
+  esbuild: true

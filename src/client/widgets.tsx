@@ -75,8 +75,12 @@ function useNow(): number {
   return now
 }
 
-/** Open-panel-only positioning, dismissal, observation, and focus restoration. */
-function usePanel(anchor: RefObject<HTMLSpanElement>, close: () => void) {
+/**
+ * Open-panel-only positioning, dismissal, observation, and focus restoration.
+ * React 19 types report the initial `null` in a ref's current value, so the
+ * anchor is read as `HTMLSpanElement | null` rather than pre-narrowed.
+ */
+function usePanel(anchor: RefObject<HTMLSpanElement | null>, close: () => void) {
   const panel = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState<CSSProperties>({ visibility: 'hidden', left: 0, top: 0 })
   useLayoutEffect(() => {
@@ -288,7 +292,7 @@ interface PanelProps extends CostPillProps {
   readonly state: ViewState
   readonly pricing: PricingView | null
   readonly t: Translate
-  readonly anchor: RefObject<HTMLSpanElement>
+  readonly anchor: RefObject<HTMLSpanElement | null>
   readonly close: () => void
   readonly id: string
 }

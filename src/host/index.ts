@@ -4,7 +4,7 @@ import type {} from '@deepseek-ai/dsh-session-projection-cache'
 import type {} from '@deepseek-ai/dsh-session-query'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import type {} from '@deepseek-ai/dsh-agent'
-import type {} from '@deepseek-ai/dsh-experimental-agent-team'
+import type {} from '@deepseek-ai/dsh-agent-team'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-commands'
 /** Type-only: brings the `llm/stream` waterfall into `Events`, and nothing at runtime. */
@@ -74,13 +74,18 @@ export function describe(view: CostView): string {
     + (view.coverage.status === 'complete' ? '' : `\nPARTIAL: ${view.coverage.issues.join(', ')}; unreadable ${view.coverage.failedSessions}, omitted ${view.coverage.omittedSessions}`)
 }
 
-export function apply(ctx: Context, rawConfig: PluginConfig = {}): void {
+export async function apply(ctx: Context, rawConfig: PluginConfig = {}): Promise<void> {
   const config = configSchema.parse(rawConfig)
   if (typeof ctx.sessionProjections?.register !== 'function' || typeof ctx.sessionQuery?.observeSession !== 'function') {
-    throw new Error('dsh-api-cost 2.0 requires the DSH 0.2.0-rc.2 session projection registry and session observation capabilities.')
+    throw new Error('dsh-api-cost 2.4 requires the DSH 0.3.0 session projection registry and session observation capabilities.')
   }
   const engine = createPricingEngine(config.holidays)
-  ctx.effect(() => ctx.sessionProjections.register(createCostProjection(engine)), 'api-cost projection')
+  /**
+   * DSH 0.3.0 registration is asynchronous and yields a retained handle; the
+   * registry installs the unit on this plugin's fiber, so unloading the plugin
+   * still releases it and no second effect is registered here.
+   */
+  await ctx.sessionProjections.register(createCostProjection(engine))
   /**
    * The off-peak gate. One instance is shared by the middleware and the HTTP
    * surface. A switch is stored for exactly one session, but its scope is that
@@ -147,9 +152,19 @@ export function apply(ctx: Context, rawConfig: PluginConfig = {}): void {
     async read(id, signal) {
       const observation = await ctx.sessionQuery.observeSession(id as SessionId, { signal, projectionMode: 'all' })
       try {
-        const values = observation.projections?.values
+        const projections = observation.projections
+        const values = projections?.values
         const ledger = values?.apiCost
         if (ledger === undefined) throw new QueryError('PROJECTION_UNAVAILABLE', 503, 'Cost projection is not available.')
+        /**
+         * DSH 0.3.0 stops a projection unit whose `apply` threw at its last
+         * accepted event and keeps serving that prefix. A ledger frozen there is
+         * not this session's spend, so it is reported as unavailable instead of
+         * as a total the reader would trust.
+         */
+        if (projections?.error !== undefined || projections?.meta?.apiCost?.error === true) {
+          throw new QueryError('PROJECTION_STOPPED', 503, 'The cost projection stopped before this session\'s latest event.')
+        }
         return { header: observation.header, ledger, catalog: values?.subagentCatalog, team: values?.agentTeam }
       } finally { observation[Symbol.dispose]() }
     },
@@ -167,7 +182,7 @@ export function apply(ctx: Context, rawConfig: PluginConfig = {}): void {
           const root = subagents.rootOf(agent)
           return root === undefined ? undefined : String(root.id)
         }
-        // DSH 0.2.0 experimental Teams: the durable roster owned the root.
+        // Historical 0.2.0 experimental Teams: the durable roster owned the root.
         const teams = ctx.get('agentTeams') as unknown as TeamMembershipLookup | undefined
         return typeof teams?.tryMembership === 'function' ? teams.tryMembership(agent)?.root.id : undefined
       } catch { return undefined }

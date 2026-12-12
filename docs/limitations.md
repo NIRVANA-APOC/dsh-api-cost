@@ -18,6 +18,10 @@ does not promise — first for the estimate itself, then for the Avoid-peak swit
 - **Unreadable sessions are reported, not guessed**: they appear as
   `session-unavailable` with `coverage.status = partial`, and a traversal that
   exceeds the 400-session budget is marked `scope-truncated`.
+- **A stopped projection is refused, not shown stale.** DeepSeek Harness 0.3.0
+  stops a projection unit whose `apply` threw and keeps serving the prefix it
+  accepted; that prefix is not the session's spend, so a read answers `503
+  PROJECTION_STOPPED` rather than a total frozen at an older event.
 - **A malformed usage report is never billed.** The call is counted as an attempt
   and flagged `invalid-usage` or `missing-usage`, but it adds no money and no
   tokens, so a total never contains spend that no priced call explains.
