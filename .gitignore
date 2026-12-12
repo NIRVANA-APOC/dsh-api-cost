@@ -17,3 +17,6 @@ Thumbs.db
 .vscode/
 .idea/
 preview/
+
+# gh CLI run-log cache used while inspecting workflow failures
+.cache/
