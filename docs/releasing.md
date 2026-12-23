@@ -1,17 +1,19 @@
 # Releasing `dsh-api-cost` to npm — maintainer runbook
 
-Status: **2.4.0 is live on npm**, published 2026-12-12 by
+Status: **2.5.0 is live on npm**, published 2026-12-23 by
 `.github/workflows/npm-publish.yml` with SLSA provenance
-(`_npmUser: GitHub Actions`, OIDC trusted publishing) — first from the `v2.4.0`
-GitHub Release, then, after that run failed before any upload, from a
-`workflow_dispatch` of `main` once `pnpm-workspace.yaml` exempted `@deepseek-ai/*`
-from pnpm's 24-hour release-age quarantine (the DSH 0.3.0 alphas were hours old).
-The 2.3.0 release was published the same way from the `v2.3.0` Release. The name had
-been bootstrapped earlier as npm's `0.0.0-stage` reservation stub; §4 records how.
-The registry needed about 80 seconds to make the first real version readable after
-`npm publish` returned (`Your package is being processed and may take a few minutes
-to become available`), which is why the workflow now polls the registry for up to
-five minutes and skips the publish steps when the version is already live.
+(`_npmUser: GitHub Actions`, OIDC trusted publishing) from the `v2.5.0`
+GitHub Release. The 2.4.0 release was published 2026-12-12 from the `v2.4.0`
+Release via a `workflow_dispatch` of `main`, after its release run failed before
+any upload because pnpm's 24-hour release-age quarantine refused the fresh DSH
+0.3.0 alphas; `pnpm-workspace.yaml` now exempts `@deepseek-ai/*` from that
+window. The 2.3.0 release was published the same way from the `v2.3.0` Release.
+The name had been bootstrapped earlier as npm's `0.0.0-stage` reservation stub;
+§4 records how. The registry needed about 80 seconds to make the first real
+version readable after `npm publish` returned (`Your package is being processed
+and may take a few minutes to become available`), which is why the workflow now
+polls the registry for up to five minutes and skips the publish steps when the
+version is already live.
 
 Two facts from the bootstrap that older runbooks miss:
 
@@ -158,6 +160,13 @@ gh release create vX.Y.Z --title "vX.Y.Z" --generate-notes
 #    or: Releases → Draft a new release → choose tag vX.Y.Z → Publish release
 ```
 
+The marketplace entry links to the release asset `dsh-api-cost-X.Y.Z.tgz`. After
+the npm-publish run succeeds, attach the **exact** tarball that npm published
+(download `https://registry.npmjs.org/dsh-api-cost/-/dsh-api-cost-X.Y.Z.tgz` and
+`gh release upload vX.Y.Z dsh-api-cost-X.Y.Z.tgz`) rather than a local
+`pnpm pack`: a newer pnpm can rewrite `package.json` formatting and change the
+integrity hash even when every file is otherwise identical.
+
 Checklist:
 
 1. `pnpm check` is green locally and `git diff --exit-code -- dist` is clean after
@@ -262,14 +271,14 @@ process — no release, tag or secret required, and no network publish.
 ## 7. Verifying a publish
 
 ```sh
-npm view dsh-api-cost version                          # latest; 2.4.0 as of 2026-12-12
+npm view dsh-api-cost version                          # latest; 2.5.0 as of 2026-12-23
 npm view dsh-api-cost@X.Y.Z dist.integrity             # sha512-... integrity of the tarball
 npm view dsh-api-cost@X.Y.Z dist.tarball               # the exact tarball URL
 ```
 
-2.4.0 is live: `npm view dsh-api-cost version` answers `2.4.0`, and
+2.5.0 is live: `npm view dsh-api-cost version` answers `2.5.0`, and
 `npm view dsh-api-cost versions` lists the bootstrap stub `0.0.0-stage` plus
-`2.3.0`, `2.3.1` and `2.4.0`.
+`2.3.0`, `2.3.1`, `2.4.0` and `2.5.0`.
 
 - **Registry processing delay**: `npm publish` can return success while printing
   `Your package is being processed and may take a few minutes to become available.`
