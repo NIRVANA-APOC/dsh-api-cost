@@ -1,6 +1,6 @@
 # Migrating from 1.x
 
-Every breaking change between the 1.x line and the current 2.4 line, grouped by
+Every breaking change between the 1.x line and the current 2.5 line, grouped by
 release boundary, so an upgrade is a checklist instead of guesswork. The gate's
 current contract is in [off-peak-gate.md](./off-peak-gate.md) (with the 2.1.0 and
 2.2.0 contracts kept as appendices); the current keys are in
@@ -67,6 +67,30 @@ What this means at runtime on 0.3.0:
 - Client plugins run on React 19 in 0.3.0; the shipped `dist/client.js` is built
   against the 19.3 types and still requires only `react`, `react-dom` and
   `react-dom/client` from the browser module table.
+
+## 2.4 → 2.5
+
+2.5 is the DeepSeek Harness **0.4.0** release. No route, `GateView`, state-file or
+configuration key changes: the pill, the panel, `/cost`, `session_cost` and the
+three `GET` routes behave exactly as they did on 2.4. The projection and
+session-query contracts the plugin relies on are unchanged in 0.4.0.
+
+| 2.4 | 2.5 |
+| --- | --- |
+| `engines.dsh: "^0.3.0-alpha.1"` | `engines.dsh: "^0.4.0-alpha.1"` — DSH 0.3.x no longer loads the plugin |
+| `@deepseek-ai/dsh-*` dev dependencies at `0.3.0-alpha.1` | `0.4.0-alpha.1`, Cordis `4.2.2-alpha.3`, `@types/react` 19.3 |
+| `@deepseek-ai/cordis` peer range `^4.2.0-alpha.4 \|\| ^4.2.0` | `^4.2.2-alpha.3 \|\| ^4.2.0` |
+| Client selector hook types imported from `@deepseek-ai/dsh-client-store` | Imported from `@deepseek-ai/dsh-client-ui-slots/client`; `dsh-client-store` is no longer a direct dev dependency |
+
+What this means at runtime on 0.4.0:
+
+- Projection registration still returns `Promise<ProjectionHandle>`, and the
+  stopped-projection refusal (`503 PROJECTION_STOPPED`) keeps the same meaning.
+- The `session/created` listener and the prepended `llm/stream` waterfall still
+  govern the per-tree off-peak gate; the 0.4.0 `ctx.on` options object uses
+  `{ prepend: true }`, which the plugin already passed.
+- Client plugins still run on React 19 in 0.4.0; `dist/client.js` keeps the same
+  browser module table (`react`, `react-dom`, `react-dom/client`).
 
 ## See also
 

@@ -1,5 +1,5 @@
 # dsh-api-cost 2.4 — DeepSeek cost estimation with peak / off-peak rates.
-# Requires DeepSeek Harness 0.3.0 (engines.dsh ^0.3.0-alpha.1).
+# Requires DeepSeek Harness 0.4.0 (engines.dsh ^0.4.0-alpha.1).
 #
 # One Host row. It registers the pure `apiCost` session projection (the Harness
 # owns event drive, watermarks and durable checkpoints), serves the three

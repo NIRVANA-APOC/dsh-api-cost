@@ -1,5 +1,5 @@
 This PR adds one entry, `data/plugins/NIRVANA-APOC__dsh-api-cost.yml`, for
-[dsh-api-cost](https://github.com/NIRVANA-APOC/dsh-api-cost) 2.3.
+[dsh-api-cost](https://github.com/NIRVANA-APOC/dsh-api-cost) 2.5.
 
 - `category: usage`
 - `dsh.bundle` is declared in the repository root `package.json`, pointing at
@@ -130,7 +130,7 @@ preferred, a release tarball can be attached and the field added.
 
 ## What the entry deliberately does not claim
 
-The bundled artifacts are **13.7 KiB** (client) and **15.0 KiB** (host) gzip; the
+The bundled artifacts are **13.7 KiB** (client) and **15.4 KiB** (host) gzip; the
 entry does not claim the plugin is small or that the gate saves money without
 qualification. Specifically the code does not do, and the docs do not claim:
 
@@ -153,5 +153,5 @@ qualification. Specifically the code does not do, and the docs do not claim:
   and follows its own choice or the configured default (the panel makes this
   visible as a default/self state rather than inventing a parent).
 
-215 tests pass locally (`node --test test/*.test.ts`), the TypeScript
+219 tests pass locally (`node --test test/*.test.ts`), the TypeScript
 typecheck is clean, and the size/state/timing budgets hold.

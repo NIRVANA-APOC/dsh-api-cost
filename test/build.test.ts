@@ -32,16 +32,16 @@ const CLIENT_BUDGET = 15360
 const HOST_BUDGET = 16384
 
 test('the manifest points at files that exist and ships them', () => {
-  assert.equal(manifest.version, '2.4.0')
+  assert.equal(manifest.version, '2.5.0')
   assert.equal(manifest.dsh.client.platform, 'web')
   assert.equal(manifest.dsh.bundle.patch, './cordis.patch.yml')
   assert.equal(manifest.exports['./client'] !== undefined, true)
   assert.deepEqual(manifest.files.filter(entry => entry.startsWith('dist')).length, 1)
-  // DSH 0.3.0 requires Node.js 24.22.3 in the 24.x line or 26.13.1 and later.
+  // DSH 0.4.0 keeps the Node.js 24.22.3 / 26.13.1 floor.
   assert.equal(manifest.engines?.node, '^24.22.3 || >=26.13.1')
   // `engines.dsh` alone decides plugin compatibility, and it must include the
   // prerelease this build targets.
-  assert.equal(manifest.engines?.dsh, '^0.3.0-alpha.1')
+  assert.equal(manifest.engines?.dsh, '^0.4.0-alpha.1')
   for (const path of ['dist/index.js', 'dist/client.js', 'cordis.patch.yml', 'icon.svg', 'locale/zh.json', 'locale/en.json']) {
     assert.equal(existsSync(join(root, path)), true, path)
   }

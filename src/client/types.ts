@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { SessionListState, SessionSnapshot, UseProjection } from '@deepseek-ai/dsh-api-session-controller/client'
-import type { MaybeSnapshotSelectorHook, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-store'
+import type { MaybeSnapshotSelectorHook, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LedgerView } from '../shared/contracts.ts'
 import type { LocaleKey, Translate } from './locale.ts'
 

@@ -77,11 +77,11 @@ export function describe(view: CostView): string {
 export async function apply(ctx: Context, rawConfig: PluginConfig = {}): Promise<void> {
   const config = configSchema.parse(rawConfig)
   if (typeof ctx.sessionProjections?.register !== 'function' || typeof ctx.sessionQuery?.observeSession !== 'function') {
-    throw new Error('dsh-api-cost 2.4 requires the DSH 0.3.0 session projection registry and session observation capabilities.')
+    throw new Error('dsh-api-cost 2.5 requires the DSH 0.4.0 session projection registry and session observation capabilities.')
   }
   const engine = createPricingEngine(config.holidays)
   /**
-   * DSH 0.3.0 registration is asynchronous and yields a retained handle; the
+   * DSH 0.3.0+ registration is asynchronous and yields a retained handle; the
    * registry installs the unit on this plugin's fiber, so unloading the plugin
    * still releases it and no second effect is registered here.
    */
@@ -157,7 +157,7 @@ export async function apply(ctx: Context, rawConfig: PluginConfig = {}): Promise
         const ledger = values?.apiCost
         if (ledger === undefined) throw new QueryError('PROJECTION_UNAVAILABLE', 503, 'Cost projection is not available.')
         /**
-         * DSH 0.3.0 stops a projection unit whose `apply` threw at its last
+         * DSH 0.3.0+ stops a projection unit whose `apply` threw at its last
          * accepted event and keeps serving that prefix. A ledger frozen there is
          * not this session's spend, so it is reported as unavailable instead of
          * as a total the reader would trust.
